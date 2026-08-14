@@ -1,0 +1,7 @@
+{
+    "yaml.disableSchemaDetection": [],
+    "yaml.schemas": {
+        "https://www.schemastore.org/bungee-plugin.json": "file:///d%3A/Minecraft%20Development/ScavengerHunt/src/main/resources/plugin.yml",
+        "https://www.schemastore.org/bukkit-plugin.json": "file:///d%3A/Minecraft%20Development/ScavengerHunt/src/main/resources/plugin.yml"
+    }
+}
