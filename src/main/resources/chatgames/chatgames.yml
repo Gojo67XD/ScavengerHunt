@@ -1,0 +1,53 @@
+trivia:
+
+  question1:
+    question: "Which update added the Copper Golem?"
+    answer: "1.21.9"
+
+  question2:
+    question: "Which mob drops a Nether Star?"
+    answer: "Wither"
+
+
+fillinblank:
+
+  question1:
+    question: "Wa--- Bucket"
+    answer: "ter"
+
+  question2:
+    question: "Cree---"
+    answer: "per"
+
+
+unscramble:
+
+  question1:
+    question: "kao odow"
+    answer: "oak wood"
+
+  question2:
+    question: "recdipen"
+    answer: "redstone"
+
+
+typespeed:
+
+  question1:
+    question: "Ender"
+    answer: "Ender"
+
+  question2:
+    question: "Diamond"
+    answer: "Diamond"
+
+
+math:
+
+  question1:
+    question: "27 × 8"
+    answer: "216"
+
+  question2:
+    question: "144 ÷ 12"
+    answer: "12"

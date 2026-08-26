@@ -3,3 +3,7 @@ version: 1.0.0
 main: com.scavengerhunt.ScavengerHunt
 api-version: '1.21'
 description: A Scavenger Hunt plugin for Paper.
+commands:
+  hunt:
+    description: Controls ScavengerHunt hunts
+    usage: /hunt <start|stop|nextstage> <hunt>
