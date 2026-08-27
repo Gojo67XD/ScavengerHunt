@@ -1,140 +1,130 @@
 package com.scavengerhunt.chatgame;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Random;
 
 public class ChatGameSelector {
 
-    private final Random random;
-
-    public ChatGameSelector() {
-        this.random = new Random();
-    }
+    private static final List<String> CATEGORIES =
+            List.of(
+                    "trivia",
+                    "fillinblank",
+                    "unscramble",
+                    "typespeed",
+                    "math"
+            );
 
     /**
-     * Selects one random unused ChatGame from
-     * the requested category.
+     * Selects a chat game according to the
+     * requested selector.
      *
-     * If the category has exhausted its entire
-     * question pool, that category is reset first.
+     * Supported selectors:
+     *
+     * random
+     * trivia
+     * fillinblank
+     * unscramble
+     * typespeed
+     * math
+     *
+     * Random selection shuffles the category order
+     * and tries each category until one can provide
+     * a question.
      */
     public ChatGame select(
             ChatGameManager chatGameManager,
-            String category
+            String selector
     ) {
 
-        if (chatGameManager == null ||
-                category == null ||
-                category.isBlank()) {
-
+        if (chatGameManager == null) {
             return null;
         }
 
-        ChatGameSet chatGameSet =
-                chatGameManager.getChatGameSet();
+        String normalizedSelector =
+                normalizeSelector(selector);
 
-        if (chatGameSet == null) {
-            return null;
-        }
-
-        List<ChatGame> games =
-                getCategory(
-                        chatGameSet,
-                        category
-                );
-
-        if (games.isEmpty()) {
-            return null;
+        if (normalizedSelector == null) {
+            normalizedSelector = "random";
         }
 
         /*
-         * If every question in this category has
-         * already been used, begin a new cycle.
+         * Specific category.
          */
-        if (chatGameManager.isCategoryExhausted(
-                category
-        )) {
+        if (!normalizedSelector.equals("random")) {
 
-            chatGameManager.resetCategory(
-                    category
+            return chatGameManager.selectRandom(
+                    normalizedSelector
             );
         }
 
         /*
-         * Find questions that are still available.
+         * Random category.
+         *
+         * Shuffle categories so random does not
+         * always favor the same category.
          */
-        List<ChatGame> availableGames =
-                new ArrayList<>();
+        List<String> shuffled =
+                new ArrayList<>(CATEGORIES);
 
-        for (ChatGame game : games) {
+        Collections.shuffle(shuffled);
 
-            if (!chatGameManager.isUsed(
-                    game,
-                    category
-            )) {
+        for (String category : shuffled) {
 
-                availableGames.add(game);
+            ChatGame game =
+                    chatGameManager.selectRandom(
+                            category
+                    );
+
+            if (game != null) {
+                return game;
             }
         }
 
-        if (availableGames.isEmpty()) {
-            return null;
-        }
-
-        /*
-         * Pick one random available question.
-         */
-        ChatGame selected =
-                availableGames.get(
-                        random.nextInt(
-                                availableGames.size()
-                        )
-                );
-
-        /*
-         * Immediately mark it globally used.
-         *
-         * This prevents another hunt from selecting
-         * the same question.
-         */
-        chatGameManager.markUsed(
-                selected,
-                category
-        );
-
-        return selected;
+        return null;
     }
 
-    /**
-     * Returns the list belonging to a category.
-     */
-    private List<ChatGame> getCategory(
-            ChatGameSet chatGameSet,
-            String category
+    private String normalizeSelector(
+            String selector
     ) {
 
-        return switch (
-                category.toLowerCase()
-        ) {
+        if (selector == null ||
+                selector.isBlank()) {
+
+            return "random";
+        }
+
+        String normalized =
+                selector
+                        .trim()
+                        .toLowerCase()
+                        .replace("-", "")
+                        .replace("_", "")
+                        .replace(" ", "");
+
+        if (normalized.equals("random")) {
+            return "random";
+        }
+
+        return switch (normalized) {
 
             case "trivia" ->
-                    chatGameSet.getTrivia();
+                    "trivia";
 
             case "fillinblank" ->
-                    chatGameSet.getFillInBlank();
+                    "fillinblank";
 
             case "unscramble" ->
-                    chatGameSet.getUnscramble();
+                    "unscramble";
 
             case "typespeed" ->
-                    chatGameSet.getTypeSpeed();
+                    "typespeed";
 
             case "math" ->
-                    chatGameSet.getMath();
+                    "math";
 
             default ->
-                    List.of();
+                    null;
         };
     }
 }

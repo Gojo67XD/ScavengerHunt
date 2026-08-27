@@ -4,6 +4,7 @@ import com.scavengerhunt.clue.Clue;
 import com.scavengerhunt.clue.ClueSelector;
 import com.scavengerhunt.hunt.Hunt;
 import com.scavengerhunt.hunt.HuntStage;
+import com.scavengerhunt.hunt.HuntState;
 import com.scavengerhunt.message.MessageFormatter;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -52,28 +53,28 @@ public class ClueScheduler {
                 stage.getClueTimerMillis();
 
         if (delayMillis <= 0) {
+
             plugin.getLogger().warning(
                     "Cannot start clue scheduler for hunt '" +
                             hunt.getId() +
                             "' because its clue-timer is invalid."
             );
+
             return;
         }
 
         long delayTicks =
-                Math.max(
-                        1,
-                        delayMillis / 50
-                );
+                millisToTicks(delayMillis);
 
-        task = plugin.getServer()
-                .getScheduler()
-                .runTaskTimer(
-                        plugin,
-                        () -> sendClue(hunt),
-                        delayTicks,
-                        delayTicks
-                );
+        task =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskTimer(
+                                plugin,
+                                () -> sendClue(hunt),
+                                delayTicks,
+                                delayTicks
+                        );
     }
 
     /**
@@ -81,8 +82,8 @@ public class ClueScheduler {
      */
     private void sendClue(Hunt hunt) {
 
-        if (hunt.getState() == null ||
-                !hunt.getState().name().equals("ACTIVE")) {
+        if (hunt == null ||
+                hunt.getState() != HuntState.ACTIVE) {
 
             return;
         }
@@ -115,6 +116,16 @@ public class ClueScheduler {
                 hunt.getClueSet(),
                 clue
         );
+        for (org.bukkit.entity.Player player :
+        plugin.getServer().getOnlinePlayers()) {
+
+    player.playSound(
+            player.getLocation(),
+            org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+            1.0f,
+            1.0f
+    );
+}
 
         hunt.incrementCluesSentThisStage();
     }
@@ -132,8 +143,8 @@ public class ClueScheduler {
     }
 
     /**
-     * Restarts the scheduler using the current stage's
-     * clue timer.
+     * Restarts the scheduler using the hunt's
+     * current stage configuration.
      */
     public void restart(Hunt hunt) {
 
@@ -143,5 +154,18 @@ public class ClueScheduler {
 
     public boolean isRunning() {
         return task != null;
+    }
+
+    /**
+     * Converts milliseconds to Bukkit ticks,
+     * rounding upward so the configured duration
+     * is never shortened.
+     */
+    private long millisToTicks(long millis) {
+
+        return Math.max(
+                1,
+                (millis + 49) / 50
+        );
     }
 }

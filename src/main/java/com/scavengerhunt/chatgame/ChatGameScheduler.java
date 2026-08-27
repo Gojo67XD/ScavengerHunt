@@ -2,8 +2,17 @@ package com.scavengerhunt.chatgame;
 
 import com.scavengerhunt.hunt.Hunt;
 import com.scavengerhunt.hunt.HuntStage;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 public class ChatGameScheduler {
 
@@ -11,6 +20,12 @@ public class ChatGameScheduler {
     private final ChatGameManager chatGameManager;
 
     private BukkitTask task;
+
+    private Hunt hunt;
+
+    private ChatGameChallenge activeChallenge;
+
+    private boolean warningActive;
 
     public ChatGameScheduler(
             JavaPlugin plugin,
@@ -22,9 +37,6 @@ public class ChatGameScheduler {
 
     /**
      * Starts the chat-game cycle for a hunt.
-     *
-     * The stage's configured interval determines
-     * how often a challenge begins.
      */
     public void start(Hunt hunt) {
 
@@ -55,24 +67,13 @@ public class ChatGameScheduler {
             return;
         }
 
-        long intervalTicks =
-                Math.max(
-                        1,
-                        intervalMillis / 50
-                );
+        this.hunt = hunt;
 
         /*
-         * The first challenge occurs after the
+         * The first warning happens after the
          * configured interval has elapsed.
          */
-        task = plugin.getServer()
-                .getScheduler()
-                .runTaskTimer(
-                        plugin,
-                        () -> beginChallenge(hunt),
-                        intervalTicks,
-                        intervalTicks
-                );
+        scheduleNextWarning(intervalMillis);
 
         plugin.getLogger().info(
                 "Chat-game scheduler started for hunt '" +
@@ -82,19 +83,137 @@ public class ChatGameScheduler {
     }
 
     /**
-     * Begins a new chat-game challenge.
+     * Schedules the next warning.
      */
-    private void beginChallenge(Hunt hunt) {
+    private void scheduleNextWarning(
+            long delayMillis
+    ) {
 
-        if (hunt == null) {
+        cancelTask();
+
+        long delayTicks =
+                millisToTicks(delayMillis);
+
+        task =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskLater(
+                                plugin,
+                                this::beginWarning,
+                                delayTicks
+                        );
+    }
+
+    /**
+     * Begins the warning phase.
+     */
+    private void beginWarning() {
+
+        if (!isHuntActive()) {
             return;
         }
 
+        HuntStage stage =
+                hunt.getCurrentStage();
+
+        if (stage == null) {
+            return;
+        }
+
+        ChatGame game =
+                selectGame(
+                        stage.getChatGameSelector()
+                );
+
+        if (game == null) {
+
+            plugin.getLogger().warning(
+                    "No chat-game question available for hunt '" +
+                            hunt.getId() +
+                            "'."
+            );
+
+            scheduleNextWarning(
+                    stage.getChatGameIntervalMillis()
+            );
+
+            return;
+        }
+
+        activeChallenge =
+                new ChatGameChallenge(game);
+
+        warningActive = true;
+
+        String linkingWord =
+                hunt.getChatLinkingWord();
+
+        if (linkingWord == null ||
+                linkingWord.isBlank()) {
+
+            linkingWord =
+                    hunt.getDisplayName();
+        }
+
         /*
-         * Only active hunts may run chat games.
+         * Warning message.
+         *
+         * Yellow + bold.
+         * Linking word is light purple.
          */
-        if (hunt.getState() == null ||
-                !hunt.getState().name().equals("ACTIVE")) {
+        Bukkit.broadcastMessage(
+                ChatColor.YELLOW +
+                        "" +
+                        ChatColor.BOLD +
+                        "A light shines through the sky, " +
+                        "the challenge of " +
+                        ChatColor.LIGHT_PURPLE +
+                        ChatColor.BOLD +
+                        capitalize(linkingWord) +
+                        ChatColor.YELLOW +
+                        ChatColor.BOLD +
+                        " is about to begin."
+        );
+
+        /*
+         * Warning sound.
+         */
+        for (org.bukkit.entity.Player player :
+        plugin.getServer().getOnlinePlayers()) {
+
+    player.playSound(
+            player.getLocation(),
+            org.bukkit.Sound.BLOCK_BEACON_ACTIVATE,
+            1.0f,
+            1.0f
+    );
+}
+
+        long warnTime =
+                stage.getChatGameWarnTimeMillis();
+
+        if (warnTime <= 0) {
+            beginChallenge();
+            return;
+        }
+
+        task =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskLater(
+                                plugin,
+                                this::beginChallenge,
+                                millisToTicks(warnTime)
+                        );
+    }
+
+    /**
+     * Begins the actual ChatGame.
+     */
+    private void beginChallenge() {
+
+        if (!isHuntActive() ||
+                activeChallenge == null) {
 
             return;
         }
@@ -106,75 +225,404 @@ public class ChatGameScheduler {
             return;
         }
 
+        warningActive = false;
+
+        activeChallenge.start();
+
+        ChatGame game =
+                activeChallenge.getGame();
+
         /*
-         * Get the category selector configured
-         * for this stage.
+         * ChatGame title.
          */
-        String selector =
-                stage.getChatGameSelector();
+        Bukkit.broadcastMessage(
+                ChatColor.GOLD +
+                        "" +
+                        ChatColor.BOLD +
+                        "ChatGame:"
+        );
 
-        if (selector == null ||
-                selector.isBlank()) {
+        /*
+         * Category-specific question.
+         */
+        Bukkit.broadcastMessage(
+                ChatColor.YELLOW +
+                        "" +
+                        ChatColor.BOLD +
+                        getPrompt(game)
+        );
 
-            selector = "random";
+        /*
+         * ChatGame sound.
+         */
+        playSoundToEveryone(
+                Sound.BLOCK_NOTE_BLOCK_PLING,
+                1.0f,
+                1.2f
+        );
+
+        long duration =
+                stage.getChatGameDurationMillis();
+
+        if (duration <= 0) {
+            finishChallengeWithoutWinner();
+            return;
+        }
+
+        task =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskLater(
+                                plugin,
+                                this::finishChallengeWithoutWinner,
+                                millisToTicks(duration)
+                        );
+    }
+
+    /**
+     * Creates the correct prompt for each
+     * chat-game category.
+     */
+    private String getPrompt(
+            ChatGame game
+    ) {
+
+        String question =
+                game.getQuestion();
+
+        String category =
+                normalize(
+                        game.getType()
+                );
+
+        return switch (category) {
+
+            case "trivia" ->
+                    "First to answer wins: " +
+                            ChatColor.WHITE +
+                            ChatColor.BOLD +
+                            question;
+
+            case "fillinblank" ->
+                    "First to guess wins: " +
+                            ChatColor.WHITE +
+                            ChatColor.BOLD +
+                            question;
+
+            case "math" ->
+                    "First to answer wins: " +
+                            ChatColor.WHITE +
+                            ChatColor.BOLD +
+                            question;
+
+            case "unscramble" ->
+                    "First to Unshuffle wins: " +
+                            ChatColor.WHITE +
+                            ChatColor.BOLD +
+                            question;
+
+            case "typespeed" ->
+                    "First to type wins: " +
+                            ChatColor.WHITE +
+                            ChatColor.BOLD +
+                            question;
+
+            default ->
+                    "First to type wins: " +
+                            ChatColor.WHITE +
+                            ChatColor.BOLD +
+                            question;
+        };
+    }
+
+    /**
+     * Called by ChatGameListener when a player
+     * sends a chat message.
+     *
+     * @return true if this player won.
+     */
+    public boolean handleAnswer(
+            Player player,
+            String message
+    ) {
+
+        if (player == null ||
+                message == null ||
+                activeChallenge == null ||
+                !activeChallenge.isActive()) {
+
+            return false;
+        }
+
+        if (!isHuntActive()) {
+            return false;
+        }
+
+        if (!activeChallenge.isCorrectAnswer(message)) {
+            return false;
         }
 
         /*
-         * At this stage we only select the question.
-         *
-         * The actual warning, question display,
-         * answer detection and reward system will
-         * be connected in the next steps.
+         * Complete immediately so two players
+         * cannot win the same challenge.
          */
-        ChatGame game =
-                selectGame(selector);
+        activeChallenge.complete();
 
-        if (game == null) {
+        cancelTask();
 
-            plugin.getLogger().warning(
-                    "No chat-game question available for hunt '" +
-                            hunt.getId() +
-                            "'."
-            );
+        warningActive = false;
+
+        handleWinner(player);
+
+        return true;
+    }
+
+    /**
+     * Handles the winning player.
+     */
+    private void handleWinner(
+            Player player
+    ) {
+
+        if (hunt == null ||
+                player == null) {
 
             return;
         }
 
-        plugin.getLogger().info(
-                "Selected chat-game question for hunt '" +
-                        hunt.getId() +
-                        "': " +
-                        game.getQuestion()
+        String linkingWord =
+                hunt.getChatLinkingWord();
+
+        if (linkingWord == null ||
+                linkingWord.isBlank()) {
+
+            linkingWord =
+                    hunt.getDisplayName();
+        }
+
+        /*
+         * Winner announcement.
+         */
+        Bukkit.broadcastMessage(
+                ChatColor.GREEN +
+                        "" +
+                        ChatColor.BOLD +
+                        player.getName() +
+                        ChatColor.WHITE +
+                        "" +
+                        ChatColor.BOLD +
+                        " has won the challenge of " +
+                        ChatColor.LIGHT_PURPLE +
+                        ChatColor.BOLD +
+                        capitalize(linkingWord) +
+                        ChatColor.WHITE +
+                        ChatColor.BOLD +
+                        "!"
+        );
+
+        /*
+         * Winner sound.
+         */
+        playSoundToEveryone(
+                Sound.ENTITY_PLAYER_LEVELUP,
+                1.0f,
+                1.0f
+        );
+
+        /*
+         * Give the winning player the
+         * hunt-specific tracking compass.
+         */
+        CompassTracker.giveCompass(
+                plugin,
+                player,
+                hunt
+        );
+
+        HuntStage stage =
+                hunt.getCurrentStage();
+
+        if (stage == null) {
+            return;
+        }
+
+        long gracePeriod =
+                stage.getChatGameGracePeriodMillis();
+
+        /*
+         * Tell only the winner about the
+         * compass duration.
+         */
+        sendCompassMessage(
+                player,
+                gracePeriod
+        );
+
+        CompassTracker.startTracking(
+                plugin,
+                player,
+                hunt,
+                gracePeriod
+        );
+
+        /*
+         * Start the next chat-game cycle.
+         */
+        scheduleNextWarning(
+                stage.getChatGameIntervalMillis()
         );
     }
 
     /**
-     * Selects a question according to the stage selector.
-     *
-     * Supported selectors:
-     *
-     * random
-     * trivia
-     * fillinblank
-     * unscramble
-     * typespeed
-     * math
+     * Sends the private compass message
+     * to the winning player.
+     */
+    private void sendCompassMessage(
+            Player player,
+            long durationMillis
+    ) {
+
+        String duration =
+                formatDuration(
+                        durationMillis
+                );
+
+        player.sendMessage(
+                ChatColor.LIGHT_PURPLE +
+                        "The compass points towards the treasure. " +
+                        "Make your way towards it. " +
+                        "You have " +
+                        ChatColor.WHITE +
+                        duration +
+                        ChatColor.LIGHT_PURPLE +
+                        "."
+        );
+    }
+
+    /**
+     * Formats the grace period into a
+     * player-friendly value.
+     */
+    private String formatDuration(
+            long millis
+    ) {
+
+        long totalSeconds =
+                Math.max(
+                        0,
+                        millis / 1000
+                );
+
+        if (totalSeconds < 60) {
+
+            return totalSeconds +
+                    (totalSeconds == 1
+                            ? " second"
+                            : " seconds");
+        }
+
+        long minutes =
+                totalSeconds / 60;
+
+        long seconds =
+                totalSeconds % 60;
+
+        if (seconds == 0) {
+
+            return minutes +
+                    (minutes == 1
+                            ? " minute"
+                            : " minutes");
+        }
+
+        return minutes +
+                (minutes == 1
+                        ? " minute "
+                        : " minutes ") +
+                seconds +
+                (seconds == 1
+                        ? " second"
+                        : " seconds");
+    }
+
+    /**
+     * Called when the duration expires
+     * without a correct answer.
+     */
+    private void finishChallengeWithoutWinner() {
+
+        if (activeChallenge != null) {
+            activeChallenge.cancel();
+        }
+
+        activeChallenge = null;
+        warningActive = false;
+
+        if (!isHuntActive()) {
+            return;
+        }
+
+        HuntStage stage =
+                hunt.getCurrentStage();
+
+        if (stage == null) {
+            return;
+        }
+
+        String linkingWord =
+                hunt.getChatLinkingWord();
+
+        if (linkingWord == null ||
+                linkingWord.isBlank()) {
+
+            linkingWord =
+                    hunt.getDisplayName();
+        }
+
+        /*
+         * No-winner announcement.
+         */
+        Bukkit.broadcastMessage(
+                ChatColor.RED +
+                        "" +
+                        ChatColor.BOLD +
+                        "No one was able to win the challenge of " +
+                        ChatColor.LIGHT_PURPLE +
+                        ChatColor.BOLD +
+                        capitalize(linkingWord) +
+                        ChatColor.RED +
+                        ChatColor.BOLD +
+                        "."
+        );
+
+        /*
+         * No-winner sound.
+         */
+        playSoundToEveryone(
+                Sound.ENTITY_VILLAGER_NO,
+                1.0f,
+                1.0f
+        );
+
+        /*
+         * Start the next ChatGame cycle.
+         */
+        scheduleNextWarning(
+                stage.getChatGameIntervalMillis()
+        );
+    }
+
+    /**
+     * Selects a game according to the
+     * stage selector.
      */
     private ChatGame selectGame(
             String selector
     ) {
 
         String normalized =
-                selector
-                        .toLowerCase()
-                        .replace("-", "")
-                        .replace("_", "")
-                        .replace(" ", "");
+                normalize(selector);
 
-        /*
-         * "random" chooses one of the available
-         * categories.
-         */
         if (normalized.equals("random")) {
 
             String[] categories = {
@@ -185,24 +633,12 @@ public class ChatGameScheduler {
                     "math"
             };
 
-            /*
-             * Try categories in random order.
-             *
-             * This prevents a completely exhausted
-             * category from causing the challenge
-             * to fail when another category has
-             * questions available.
-             */
-            java.util.List<String> shuffled =
-                    new java.util.ArrayList<>(
-                            java.util.Arrays.asList(
-                                    categories
-                            )
+            List<String> shuffled =
+                    new ArrayList<>(
+                            Arrays.asList(categories)
                     );
 
-            java.util.Collections.shuffle(
-                    shuffled
-            );
+            Collections.shuffle(shuffled);
 
             for (String category : shuffled) {
 
@@ -218,29 +654,50 @@ public class ChatGameScheduler {
             return null;
         }
 
-        /*
-         * A specific category was configured.
-         */
         return chatGameManager.selectRandom(
                 normalized
         );
     }
 
     /**
-     * Stops the scheduler.
+     * Plays a sound for every online player.
      */
-    public void stop() {
+    private void playSoundToEveryone(
+            Sound sound,
+            float volume,
+            float pitch
+    ) {
 
-        if (task != null) {
+        for (Player player :
+                Bukkit.getOnlinePlayers()) {
 
-            task.cancel();
-            task = null;
+            player.playSound(
+                    player.getLocation(),
+                    sound,
+                    volume,
+                    pitch
+            );
         }
     }
 
     /**
-     * Restarts the scheduler using the
-     * current stage configuration.
+     * Stops the scheduler completely.
+     */
+    public void stop() {
+
+        cancelTask();
+
+        if (activeChallenge != null) {
+            activeChallenge.cancel();
+            activeChallenge = null;
+        }
+
+        warningActive = false;
+        hunt = null;
+    }
+
+    /**
+     * Restarts using the hunt's current stage.
      */
     public void restart(Hunt hunt) {
 
@@ -250,5 +707,76 @@ public class ChatGameScheduler {
 
     public boolean isRunning() {
         return task != null;
+    }
+
+    public boolean hasActiveChallenge() {
+
+        return activeChallenge != null &&
+                activeChallenge.isActive();
+    }
+
+    public boolean isWarningActive() {
+        return warningActive;
+    }
+
+    public Hunt getHunt() {
+        return hunt;
+    }
+
+    private boolean isHuntActive() {
+
+        return hunt != null &&
+                hunt.getState() != null &&
+                hunt.getState().name()
+                        .equals("ACTIVE");
+    }
+
+    private void cancelTask() {
+
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+    }
+
+    private long millisToTicks(
+            long millis
+    ) {
+
+        return Math.max(
+                1,
+                (millis + 49) / 50
+        );
+    }
+
+    private String normalize(
+            String value
+    ) {
+
+        if (value == null) {
+            return "";
+        }
+
+        return value
+                .toLowerCase()
+                .replace("-", "")
+                .replace("_", "")
+                .replace(" ", "")
+                .trim();
+    }
+
+    private String capitalize(
+            String value
+    ) {
+
+        if (value == null ||
+                value.isBlank()) {
+
+            return "";
+        }
+
+        return value.substring(0, 1)
+                .toUpperCase() +
+                value.substring(1);
     }
 }

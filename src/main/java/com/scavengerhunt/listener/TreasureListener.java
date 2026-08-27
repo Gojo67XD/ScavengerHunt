@@ -8,9 +8,11 @@ import com.scavengerhunt.hunt.TreasureLocation;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -184,6 +186,8 @@ public class TreasureListener implements Listener {
 
         /*
          * Broadcast the winner.
+         *
+         * The announcement is bold.
          */
         plugin.getServer()
                 .broadcast(
@@ -192,19 +196,47 @@ public class TreasureListener implements Listener {
                                         " has found " +
                                         hunt.getDisplayName() +
                                         "!"
-                        ).color(
-                                NamedTextColor.GOLD
                         )
+                                .color(
+                                        NamedTextColor.GOLD
+                                )
+                                .decorate(
+                                        TextDecoration.BOLD
+                                )
                 );
 
+        /*
+         * Play the advancement/achievement-style
+         * completion sound to everyone online.
+         */
+        for (Player onlinePlayer :
+                plugin.getServer().getOnlinePlayers()) {
+
+            onlinePlayer.playSound(
+                    onlinePlayer.getLocation(),
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE,
+                    1.0f,
+                    1.0f
+            );
+        }
+
+        /*
+         * Private message to the winner.
+         *
+         * This is also bold.
+         */
         player.sendMessage(
                 Component.text(
                         "You have found " +
-                        hunt.getDisplayName() +
-                        "!"
-                ).color(
-                        NamedTextColor.GREEN
+                                hunt.getDisplayName() +
+                                "!"
                 )
+                        .color(
+                                NamedTextColor.GREEN
+                        )
+                        .decorate(
+                                TextDecoration.BOLD
+                        )
         );
 
         plugin.getLogger().info(

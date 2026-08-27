@@ -153,8 +153,19 @@ public class ChatGameLoader {
                 continue;
             }
 
+            /*
+             * The category becomes the ChatGame type.
+             *
+             * Examples:
+             * trivia
+             * fillinblank
+             * unscramble
+             * typespeed
+             * math
+             */
             ChatGame game =
                     new ChatGame(
+                            category.toLowerCase(),
                             question,
                             answer
                     );

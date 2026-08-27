@@ -9,7 +9,10 @@ public class HuntStage {
 
     private final String id;
 
+    // -------------------------
     // Clue system
+    // -------------------------
+
     private long clueTimerMillis;
 
     // Clue rarity weights
@@ -17,27 +20,43 @@ public class HuntStage {
     private int rareWeight;
     private int legendaryWeight;
 
-    // Runtime clue tracking
-    // Each rarity has its own independent usage cycle.
+    /*
+     * Runtime clue tracking.
+     *
+     * Each rarity has its own independent
+     * usage cycle.
+     */
     private final Set<String> usedCommonClues;
     private final Set<String> usedRareClues;
     private final Set<String> usedLegendaryClues;
 
+    // -------------------------
     // Chat game system
+    // -------------------------
+
     private long chatGameIntervalMillis;
     private long chatGameDurationMillis;
     private long chatGameGracePeriodMillis;
-    private String chatGameSelector;
     private long chatGameWarnTimeMillis;
+
+    private String chatGameSelector;
 
     public HuntStage(String id) {
 
         this.id = id;
 
-        this.usedCommonClues = new HashSet<>();
-        this.usedRareClues = new HashSet<>();
-        this.usedLegendaryClues = new HashSet<>();
+        this.usedCommonClues =
+                new HashSet<>();
 
+        this.usedRareClues =
+                new HashSet<>();
+
+        this.usedLegendaryClues =
+                new HashSet<>();
+
+        /*
+         * Default chat-game selector.
+         */
         this.chatGameSelector = "random";
     }
 
@@ -46,15 +65,18 @@ public class HuntStage {
     }
 
     // -------------------------
-    // Clue system
+    // Clue timer
     // -------------------------
 
     public long getClueTimerMillis() {
         return clueTimerMillis;
     }
 
-    public void setClueTimerMillis(long clueTimerMillis) {
-        this.clueTimerMillis = clueTimerMillis;
+    public void setClueTimerMillis(
+            long clueTimerMillis
+    ) {
+        this.clueTimerMillis =
+                clueTimerMillis;
     }
 
     // -------------------------
@@ -65,31 +87,42 @@ public class HuntStage {
         return commonWeight;
     }
 
-    public void setCommonWeight(int commonWeight) {
-        this.commonWeight = commonWeight;
+    public void setCommonWeight(
+            int commonWeight
+    ) {
+        this.commonWeight =
+                commonWeight;
     }
 
     public int getRareWeight() {
         return rareWeight;
     }
 
-    public void setRareWeight(int rareWeight) {
-        this.rareWeight = rareWeight;
+    public void setRareWeight(
+            int rareWeight
+    ) {
+        this.rareWeight =
+                rareWeight;
     }
 
     public int getLegendaryWeight() {
         return legendaryWeight;
     }
 
-    public void setLegendaryWeight(int legendaryWeight) {
-        this.legendaryWeight = legendaryWeight;
+    public void setLegendaryWeight(
+            int legendaryWeight
+    ) {
+        this.legendaryWeight =
+                legendaryWeight;
     }
 
     // -------------------------
     // Runtime clue tracking
     // -------------------------
 
-    public boolean hasUsedClue(Clue clue) {
+    public boolean hasUsedClue(
+            Clue clue
+    ) {
 
         if (clue == null) {
             return false;
@@ -115,11 +148,14 @@ public class HuntStage {
                             clue.getText()
                     );
 
-            default -> false;
+            default ->
+                    false;
         };
     }
 
-    public void markClueUsed(Clue clue) {
+    public void markClueUsed(
+            Clue clue
+    ) {
 
         if (clue == null) {
             return;
@@ -163,10 +199,6 @@ public class HuntStage {
         return usedLegendaryClues.size();
     }
 
-    /**
-     * Returns the number of clues used across
-     * all rarity pools.
-     */
     public int getUsedClueCount() {
 
         return usedCommonClues.size()
@@ -174,31 +206,22 @@ public class HuntStage {
                 + usedLegendaryClues.size();
     }
 
-    /**
-     * Resets only the common clue cycle.
-     */
     public void resetCommonClues() {
         usedCommonClues.clear();
     }
 
-    /**
-     * Resets only the rare clue cycle.
-     */
     public void resetRareClues() {
         usedRareClues.clear();
     }
 
-    /**
-     * Resets only the legendary clue cycle.
-     */
     public void resetLegendaryClues() {
         usedLegendaryClues.clear();
     }
 
     /**
-     * Resets all rarity clue cycles.
+     * Resets all rarity-specific clue cycles.
      *
-     * Used when starting a new stage.
+     * This is intended for a new stage.
      */
     public void resetUsedClues() {
 
@@ -223,14 +246,14 @@ public class HuntStage {
     }
 
     public long getChatGameWarnTimeMillis() {
-    return chatGameWarnTimeMillis;
-}
+        return chatGameWarnTimeMillis;
+    }
 
     public void setChatGameWarnTimeMillis(
-        long chatGameWarnTimeMillis
+            long chatGameWarnTimeMillis
     ) {
         this.chatGameWarnTimeMillis =
-            chatGameWarnTimeMillis;
+                chatGameWarnTimeMillis;
     }
 
     public long getChatGameDurationMillis() {
@@ -262,7 +285,15 @@ public class HuntStage {
     public void setChatGameSelector(
             String chatGameSelector
     ) {
+
+        if (chatGameSelector == null ||
+                chatGameSelector.isBlank()) {
+
+            this.chatGameSelector = "random";
+            return;
+        }
+
         this.chatGameSelector =
-                chatGameSelector;
+                chatGameSelector.trim();
     }
 }

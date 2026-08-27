@@ -21,6 +21,10 @@ public class ChatGameSet {
         this.math = new ArrayList<>();
     }
 
+    // -------------------------
+    // Category getters
+    // -------------------------
+
     public List<ChatGame> getTrivia() {
         return Collections.unmodifiableList(trivia);
     }
@@ -41,25 +45,48 @@ public class ChatGameSet {
         return Collections.unmodifiableList(math);
     }
 
+    // -------------------------
+    // Category adders
+    // -------------------------
+
     public void addTrivia(ChatGame game) {
-        trivia.add(game);
+
+        if (game != null) {
+            trivia.add(game);
+        }
     }
 
     public void addFillInBlank(ChatGame game) {
-        fillInBlank.add(game);
+
+        if (game != null) {
+            fillInBlank.add(game);
+        }
     }
 
     public void addUnscramble(ChatGame game) {
-        unscramble.add(game);
+
+        if (game != null) {
+            unscramble.add(game);
+        }
     }
 
     public void addTypeSpeed(ChatGame game) {
-        typeSpeed.add(game);
+
+        if (game != null) {
+            typeSpeed.add(game);
+        }
     }
 
     public void addMath(ChatGame game) {
-        math.add(game);
+
+        if (game != null) {
+            math.add(game);
+        }
     }
+
+    // -------------------------
+    // Information
+    // -------------------------
 
     public boolean isEmpty() {
 

@@ -1,5 +1,7 @@
 package com.scavengerhunt.hunt;
 
+import com.scavengerhunt.chatgame.ChatGameCompass;
+import com.scavengerhunt.chatgame.ChatGameListener;
 import com.scavengerhunt.chatgame.ChatGameManager;
 import com.scavengerhunt.chatgame.ChatGameSet;
 import com.scavengerhunt.clue.ClueSelector;
@@ -18,6 +20,7 @@ public class HuntManager {
     private final MessageFormatter messageFormatter;
 
     private final ChatGameManager chatGameManager;
+    private final ChatGameCompass chatGameCompass;
 
     private final Map<String, Hunt> hunts =
             new HashMap<>();
@@ -38,36 +41,131 @@ public class HuntManager {
         this.messageFormatter =
                 new MessageFormatter();
 
+        /*
+         * One global chat-game manager.
+         *
+         * All hunts share the same question
+         * usage cycles.
+         */
         this.chatGameManager =
                 new ChatGameManager(
+                        plugin,
                         chatGameSet
+                );
+
+        /*
+         * One global compass manager.
+         */
+        this.chatGameCompass =
+                new ChatGameCompass(
+                        plugin
+                );
+
+        /*
+         * One global listener.
+         *
+         * The listener uses the manager to determine
+         * which active chat-game should receive
+         * player answers.
+         */
+        plugin.getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new ChatGameListener(
+                                chatGameManager
+                        ),
+                        plugin
                 );
     }
 
-    public void registerHunt(Hunt hunt) {
+    // -------------------------
+    // Hunt registration
+    // -------------------------
 
+    public void registerHunt(
+            Hunt hunt
+    ) {
+
+        if (hunt == null) {
+            return;
+        }
+
+        String huntId =
+                hunt.getId();
+
+        /*
+         * If this hunt already exists, remove
+         * its old controller first.
+         */
+        HuntController oldController =
+                controllers.remove(huntId);
+
+        if (oldController != null) {
+
+            oldController.stop();
+
+            chatGameManager
+                    .unregisterController(
+                            oldController
+                    );
+        }
+
+        /*
+         * Register the hunt.
+         */
         hunts.put(
-                hunt.getId(),
+                huntId,
                 hunt
         );
 
-        controllers.put(
-                hunt.getId(),
+        /*
+         * Create the controller for this hunt.
+         */
+        HuntController controller =
                 new HuntController(
                         plugin,
                         hunt,
                         clueSelector,
                         messageFormatter,
-                        chatGameManager
-                )
+                        chatGameManager,
+                        chatGameCompass
+                );
+
+        controllers.put(
+                huntId,
+                controller
+        );
+
+        /*
+         * Tell the ChatGameManager about this
+         * hunt's controller.
+         */
+        chatGameManager.registerController(
+                controller
         );
     }
 
-    public Hunt getHunt(String id) {
+    // -------------------------
+    // Hunt lookup
+    // -------------------------
+
+    public Hunt getHunt(
+            String id
+    ) {
+        if (id == null) {
+            return null;
+        }
+
         return hunts.get(id);
     }
 
-    public HuntController getController(String id) {
+    public HuntController getController(
+            String id
+    ) {
+        if (id == null) {
+            return null;
+        }
+
         return controllers.get(id);
     }
 
@@ -75,39 +173,85 @@ public class HuntManager {
         return hunts.values();
     }
 
-    public boolean hasHunt(String id) {
+    public boolean hasHunt(
+            String id
+    ) {
+
+        if (id == null) {
+            return false;
+        }
+
         return hunts.containsKey(id);
     }
+
+    // -------------------------
+    // Chat-game access
+    // -------------------------
 
     public ChatGameManager getChatGameManager() {
         return chatGameManager;
     }
 
-    public void removeHunt(String id) {
+    public ChatGameCompass getChatGameCompass() {
+        return chatGameCompass;
+    }
+
+    // -------------------------
+    // Hunt removal
+    // -------------------------
+
+    public void removeHunt(
+            String id
+    ) {
+
+        if (id == null) {
+            return;
+        }
 
         HuntController controller =
                 controllers.remove(id);
 
-        if (controller != null &&
-                controller.isRunning()) {
+        if (controller != null) {
 
             controller.stop();
+
+            chatGameManager
+                    .unregisterController(
+                            controller
+                    );
         }
 
         hunts.remove(id);
     }
+
+    // -------------------------
+    // Shutdown
+    // -------------------------
 
     public void clear() {
 
         for (HuntController controller :
                 controllers.values()) {
 
-            if (controller.isRunning()) {
-                controller.stop();
-            }
+            controller.stop();
+
+            chatGameManager
+                    .unregisterController(
+                            controller
+                    );
         }
 
         controllers.clear();
         hunts.clear();
+    }
+
+    /**
+     * Fully shuts down the hunt system.
+     */
+    public void shutdown() {
+
+        clear();
+
+        chatGameCompass.shutdown();
     }
 }

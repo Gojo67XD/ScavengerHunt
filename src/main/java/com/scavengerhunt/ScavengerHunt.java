@@ -4,41 +4,23 @@ import com.scavengerhunt.command.HuntCommand;
 import com.scavengerhunt.data.DataManager;
 import com.scavengerhunt.data.HuntLoader;
 import com.scavengerhunt.hunt.HuntManager;
-import org.bukkit.plugin.java.JavaPlugin;
 import com.scavengerhunt.listener.TreasureListener;
-import com.scavengerhunt.chatgame.ChatGameLoader;
-import com.scavengerhunt.chatgame.ChatGameSet;
-import com.scavengerhunt.chatgame.ChatGameSelector;
-import com.scavengerhunt.chatgame.ChatGameManager;
-import com.scavengerhunt.chatgame.ChatGameLoader;
-import com.scavengerhunt.chatgame.ChatGameSet;
+import org.bukkit.plugin.java.JavaPlugin;
+import com.scavengerhunt.chatgame.CompassTracker;
+import com.scavengerhunt.listener.CompassProtectionListener;
 
 public class ScavengerHunt extends JavaPlugin {
 
     private HuntManager huntManager;
     private DataManager dataManager;
     private HuntLoader huntLoader;
-    private ChatGameLoader chatGameLoader;
-    private ChatGameSet chatGameSet;
-    private ChatGameSelector chatGameSelector;
-    private ChatGameManager chatGameManager;
 
     @Override
     public void onEnable() {
 
-        ChatGameLoader chatGameLoader =
-        new ChatGameLoader(this);
-
-        ChatGameSet chatGameSet =
-                 chatGameLoader.load(
-                   "voidschallenges.yml"
-        );
-
-        this.huntManager =
-              new HuntManager(
-                  this,
-                 chatGameSet
-        );
+        // -------------------------
+        // Data manager
+        // -------------------------
 
         this.dataManager =
                 new DataManager(this);
@@ -47,6 +29,10 @@ public class ScavengerHunt extends JavaPlugin {
         dataManager.getMessagesFolder();
         dataManager.getChatGamesFolder();
 
+        // -------------------------
+        // Default files
+        // -------------------------
+
         dataManager.saveDefaultItem(
                 "voidsartifact.yml"
         );
@@ -54,46 +40,70 @@ public class ScavengerHunt extends JavaPlugin {
         dataManager.saveDefaultMessage(
                 "voidsartifactmessages.yml"
         );
-        
+
         dataManager.saveDefaultChatGame(
                 "chatgames.yml"
         );
+
+        CompassTracker.initialize(this);
+
+        // -------------------------
+        // Hunt manager
+        // -------------------------
+
+        this.huntManager =
+                new HuntManager(
+                        this,
+                        new com.scavengerhunt.chatgame.ChatGameLoader(this)
+                                .load("chatgames.yml")
+                );
+
+        // -------------------------
+        // Hunt loader
+        // -------------------------
 
         this.huntLoader =
                 new HuntLoader(
                         this,
                         huntManager
                 );
-        this.chatGameLoader =
-                new ChatGameLoader(this);
-
-        this.chatGameSet =
-                chatGameLoader.load(
-                "chatgames.yml"
-                );
-        this.chatGameSelector =
-                new ChatGameSelector();
-        this.chatGameManager =
-                new ChatGameManager(
-                     chatGameSet
-        );        
-
 
         huntLoader.loadHunts();
-        getServer().getPluginManager().registerEvents(
-                new TreasureListener(
-                  this,
-                  huntManager
-                ),
-                this
-        );
 
-        getCommand("hunt").setExecutor(
-                new HuntCommand(
-                        this,
-                        huntManager
-                )
-        );
+        // -------------------------
+        // Treasure listener
+        // -------------------------
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new TreasureListener(
+                                this,
+                                huntManager
+                        ),
+                        this
+                );
+
+        getServer()
+             .getPluginManager()
+                 .registerEvents(
+                  new CompassProtectionListener(),
+                  this
+        );        
+
+        // -------------------------
+        // Commands
+        // -------------------------
+
+        if (getCommand("hunt") != null) {
+
+            getCommand("hunt").setExecutor(
+                    new HuntCommand(
+                            this,
+                            huntManager
+                    )
+            );
+        }
 
         getLogger().info(
                 "ScavengerHunt has been enabled."
@@ -103,10 +113,18 @@ public class ScavengerHunt extends JavaPlugin {
     @Override
     public void onDisable() {
 
+        if (huntManager != null) {
+            huntManager.shutdown();
+        }
+
         getLogger().info(
                 "ScavengerHunt has been disabled."
         );
     }
+
+    // -------------------------
+    // Accessors
+    // -------------------------
 
     public HuntManager getHuntManager() {
         return huntManager;
@@ -115,16 +133,14 @@ public class ScavengerHunt extends JavaPlugin {
     public DataManager getDataManager() {
         return dataManager;
     }
-    public ChatGameSet getChatGameSet() {
-    return chatGameSet;
-    }
-    public ChatGameLoader getChatGameLoader() {
-    return chatGameLoader;
-    }
-    public ChatGameSelector getChatGameSelector() {
-    return chatGameSelector;
-    }
-    public ChatGameManager getChatGameManager() {
-    return chatGameManager;
+
+    public com.scavengerhunt.chatgame.ChatGameManager
+    getChatGameManager() {
+
+        if (huntManager == null) {
+            return null;
+        }
+
+        return huntManager.getChatGameManager();
     }
 }
