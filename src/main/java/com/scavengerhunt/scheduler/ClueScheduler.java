@@ -15,17 +15,29 @@ public class ClueScheduler {
     private final ClueSelector clueSelector;
     private final MessageFormatter messageFormatter;
 
+    /*
+     * Called after a clue has successfully
+     * been broadcast.
+     *
+     * HuntController uses this for:
+     *
+     * stage-shift: clues
+     */
+    private final Runnable clueSentCallback;
+
     private BukkitTask task;
 
     public ClueScheduler(
             JavaPlugin plugin,
             ClueSelector clueSelector,
-            MessageFormatter messageFormatter
+            MessageFormatter messageFormatter,
+            Runnable clueSentCallback
     ) {
 
         this.plugin = plugin;
         this.clueSelector = clueSelector;
         this.messageFormatter = messageFormatter;
+        this.clueSentCallback = clueSentCallback;
     }
 
     /**
@@ -116,18 +128,37 @@ public class ClueScheduler {
                 hunt.getClueSet(),
                 clue
         );
+
+        /*
+         * Play the clue sound for everyone online.
+         */
         for (org.bukkit.entity.Player player :
-        plugin.getServer().getOnlinePlayers()) {
+                plugin.getServer().getOnlinePlayers()) {
 
-    player.playSound(
-            player.getLocation(),
-            org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
-            1.0f,
-            1.0f
-    );
-}
+            player.playSound(
+                    player.getLocation(),
+                    org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                    1.0f,
+                    1.0f
+            );
+        }
 
+        /*
+         * IMPORTANT:
+         * Increment the counter only after the clue
+         * was successfully selected and broadcast.
+         */
         hunt.incrementCluesSentThisStage();
+
+        /*
+         * Tell HuntController that a clue was sent.
+         *
+         * This allows CLUES stage shifting to happen
+         * immediately when the configured limit is reached.
+         */
+        if (clueSentCallback != null) {
+            clueSentCallback.run();
+        }
     }
 
     /**
