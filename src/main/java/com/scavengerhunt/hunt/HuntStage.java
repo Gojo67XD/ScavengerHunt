@@ -8,6 +8,7 @@ import java.util.Set;
 public class HuntStage {
 
     private final String id;
+    private String displayName;
 
     // -------------------------
     // Clue system
@@ -45,6 +46,14 @@ public class HuntStage {
 
         this.id = id;
 
+        /*
+         * Default display name.
+         *
+         * If no display-name is configured,
+         * the stage ID will be used.
+         */
+        this.displayName = id;
+
         this.usedCommonClues =
                 new HashSet<>();
 
@@ -62,6 +71,29 @@ public class HuntStage {
 
     public String getId() {
         return id;
+    }
+
+    // -------------------------
+    // Display name
+    // -------------------------
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public void setDisplayName(
+            String displayName
+    ) {
+
+        if (displayName == null ||
+                displayName.isBlank()) {
+
+            this.displayName = id;
+            return;
+        }
+
+        this.displayName =
+                displayName.trim();
     }
 
     // -------------------------

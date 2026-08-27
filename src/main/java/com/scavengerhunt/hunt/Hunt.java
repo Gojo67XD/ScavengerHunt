@@ -17,6 +17,12 @@ public class Hunt {
     private HuntState state;
     private HuntStage currentStage;
 
+    // Hunt display item
+    private String itemType;
+    private String itemMaterial;
+    private String itemId;
+    private String itemCategory;
+
     private final Map<String, HuntStage> stages;
 
     // Stage progression configuration
@@ -59,6 +65,11 @@ public class Hunt {
         this.rewardCommands = new ArrayList<>();
 
         this.clueSet = new ClueSet();
+
+        this.itemType = "vanilla";
+        this.itemMaterial = "NETHER_STAR";
+        this.itemId = null;
+        this.itemCategory = null;
     }
 
     public String getId() {
@@ -103,6 +114,48 @@ public class Hunt {
     public void setCurrentStage(HuntStage currentStage) {
         this.currentStage = currentStage;
     }
+
+    // -------------------------
+// Hunt display item
+// -------------------------
+
+public String getItemType() {
+    return itemType;
+}
+
+public void setItemType(String itemType) {
+
+    if (itemType == null || itemType.isBlank()) {
+        this.itemType = "vanilla";
+        return;
+    }
+
+    this.itemType = itemType.toLowerCase();
+}
+
+public String getItemMaterial() {
+    return itemMaterial;
+}
+
+public void setItemMaterial(String itemMaterial) {
+    this.itemMaterial = itemMaterial;
+}
+
+public String getItemId() {
+    return itemId;
+}
+
+public void setItemId(String itemId) {
+    this.itemId = itemId;
+}
+
+public String getItemCategory() {
+    return itemCategory;
+}
+
+public void setItemCategory(String itemCategory) {
+    this.itemCategory = itemCategory;
+}
 
     // -------------------------
     // Stage management

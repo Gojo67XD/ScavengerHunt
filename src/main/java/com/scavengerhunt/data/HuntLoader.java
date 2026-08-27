@@ -2,17 +2,21 @@ package com.scavengerhunt.data;
 
 import com.scavengerhunt.clue.ClueSet;
 import com.scavengerhunt.hunt.Hunt;
+import com.scavengerhunt.hunt.HuntController;
 import com.scavengerhunt.hunt.HuntManager;
 import com.scavengerhunt.hunt.HuntStage;
+import com.scavengerhunt.hunt.HuntState;
 import com.scavengerhunt.hunt.StageShiftMode;
 import com.scavengerhunt.hunt.TreasureLocation;
 import com.scavengerhunt.util.TimeParser;
+
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-
 import java.io.File;
+import java.util.HashSet;
+import java.util.Set;
 
 public class HuntLoader {
 
@@ -20,25 +24,36 @@ public class HuntLoader {
     private final HuntManager huntManager;
     private final ClueLoader clueLoader;
 
-    public HuntLoader(JavaPlugin plugin, HuntManager huntManager) {
+    public HuntLoader(
+            JavaPlugin plugin,
+            HuntManager huntManager
+    ) {
         this.plugin = plugin;
         this.huntManager = huntManager;
         this.clueLoader = new ClueLoader(plugin);
     }
 
+    // =========================================================
+    // LOAD ALL HUNTS
+    // =========================================================
+
     public void loadHunts() {
 
         File itemsFolder =
-                new File(plugin.getDataFolder(), "items");
+                new File(
+                        plugin.getDataFolder(),
+                        "items"
+                );
 
         if (!itemsFolder.exists()) {
             itemsFolder.mkdirs();
         }
 
-        File[] files = itemsFolder.listFiles(
-                (directory, name) ->
-                        name.toLowerCase().endsWith(".yml")
-        );
+        File[] files =
+                itemsFolder.listFiles(
+                        (directory, name) ->
+                                name.toLowerCase().endsWith(".yml")
+                );
 
         if (files == null) {
             return;
@@ -49,15 +64,24 @@ public class HuntLoader {
         }
     }
 
+    // =========================================================
+    // LOAD ONE HUNT
+    // =========================================================
+
     private void loadHunt(File file) {
 
         YamlConfiguration config =
                 YamlConfiguration.loadConfiguration(file);
 
-        String id = file.getName()
-                .substring(0, file.getName().length() - 4);
+        String id =
+                file.getName()
+                        .substring(
+                                0,
+                                file.getName().length() - 4
+                        );
 
-        String name = config.getString("name");
+        String name =
+                config.getString("name");
 
         if (name == null || name.isBlank()) {
 
@@ -70,108 +94,180 @@ public class HuntLoader {
             return;
         }
 
-        Hunt hunt = new Hunt(id, name);
+        Hunt hunt =
+                new Hunt(
+                        id,
+                        name
+                );
+
+        // =====================================================
+        // DISPLAY ITEM
+        // =====================================================
+
+        ConfigurationSection itemSection =
+                config.getConfigurationSection("item");
+
+        if (itemSection != null) {
+
+            String itemType =
+                    itemSection.getString(
+                            "type",
+                            "vanilla"
+                    );
+
+            hunt.setItemType(itemType);
+
+            String material =
+                    itemSection.getString(
+                            "material"
+                    );
+
+            if (material != null &&
+                    !material.isBlank()) {
+
+                hunt.setItemMaterial(material);
+            }
+
+            String itemId =
+                    itemSection.getString(
+                            "id"
+                    );
+
+            if (itemId != null &&
+                    !itemId.isBlank()) {
+
+                hunt.setItemId(itemId);
+            }
+
+            String category =
+                    itemSection.getString(
+                            "category"
+                    );
+
+            if (category != null &&
+                    !category.isBlank()) {
+
+                hunt.setItemCategory(category);
+            }
+        }
+
+        // =====================================================
+        // CHAT LINKING WORD
+        // =====================================================
 
         String chatLinkingWord =
-        config.getString(
-                "chat-linking-word",
-                name
-               );
+                config.getString(
+                        "chat-linking-word",
+                        name
+                );
 
-            hunt.setChatLinkingWord(
-              chatLinkingWord
+        hunt.setChatLinkingWord(
+                chatLinkingWord
         );
 
-        // -------------------------
-        // Treasure
-        // -------------------------
+        // =====================================================
+        // TREASURE
+        // =====================================================
 
         ConfigurationSection treasureSection =
-                config.getConfigurationSection("treasure");
+                config.getConfigurationSection(
+                        "treasure"
+                );
 
         if (treasureSection != null) {
 
             String world =
-                    treasureSection.getString("world");
+                    treasureSection.getString(
+                            "world"
+                    );
 
-        if (world != null && !world.isBlank()) {
+            if (world != null &&
+                    !world.isBlank()) {
 
-              double x =
-                    treasureSection.getDouble("x");
+                double x =
+                        treasureSection.getDouble("x");
 
-              double y =
-                    treasureSection.getDouble("y");
+                double y =
+                        treasureSection.getDouble("y");
 
-              double z =
-                    treasureSection.getDouble("z");
+                double z =
+                        treasureSection.getDouble("z");
 
-              hunt.setTreasureLocation(
-                      new TreasureLocation(
-                          world,
-                          x,
-                          y,
-                          z
+                hunt.setTreasureLocation(
+                        new TreasureLocation(
+                                world,
+                                x,
+                                y,
+                                z
                         )
                 );
 
                 plugin.getLogger().info(
-                     "Loaded treasure location for hunt '" +
-                        id +
-                        "': " +
-                        world +
-                        " (" +
-                        x +
-                        ", " +
-                        y +
-                        ", " +
-                        z +
-                        ")"
+                        "Loaded treasure location for hunt '" +
+                                id +
+                                "': " +
+                                world +
+                                " (" +
+                                x +
+                                ", " +
+                                y +
+                                ", " +
+                                z +
+                                ")"
                 );
 
             } else {
 
                 plugin.getLogger().warning(
-                     "Hunt '" +
-                        file.getName() +
-                        "' has a treasure section but no valid world."
-               );
+                        "Hunt '" +
+                                file.getName() +
+                                "' has a treasure section but no valid world."
+                );
+            }
         }
 
-        // -------------------------
-        // Rewards
-        // -------------------------
+        // =====================================================
+        // REWARDS
+        // =====================================================
 
         if (config.isList("rewards.commands")) {
 
-               hunt.setRewardCommands(
-                  config.getStringList(
-                    "rewards.commands"
-                )
-        );
+            hunt.setRewardCommands(
+                    config.getStringList(
+                            "rewards.commands"
+                    )
+            );
 
-             plugin.getLogger().info(
-              "Loaded " +
-                    hunt.getRewardCommands().size() +
-                    " reward command(s) for hunt '" +
-                    id +
-                    "'."
-        );
-}
-}
+            plugin.getLogger().info(
+                    "Loaded " +
+                            hunt.getRewardCommands().size() +
+                            " reward command(s) for hunt '" +
+                            id +
+                            "'."
+            );
+        }
 
-        // -------------------------
-        // Stage progression
-        // -------------------------
+        // =====================================================
+        // STAGE PROGRESSION
+        // =====================================================
 
-        if (!loadStageShift(config, hunt, file)) {
+        if (!loadStageShift(
+                config,
+                hunt,
+                file
+        )) {
             return;
         }
 
-        // -------------------------
-        // Stages
-        // -------------------------
+        // =====================================================
+        // STAGES
+        // =====================================================
 
-        loadStages(config, hunt, file);
+        loadStages(
+                config,
+                hunt,
+                file
+        );
 
         if (hunt.getStageCount() == 0) {
 
@@ -184,14 +280,16 @@ public class HuntLoader {
             return;
         }
 
-        // -------------------------
-        // Clues
-        // -------------------------
+        // =====================================================
+        // CLUES
+        // =====================================================
 
         ClueSet clueSet =
                 clueLoader.loadClues(id);
 
-        hunt.setClueSet(clueSet);
+        hunt.setClueSet(
+                clueSet
+        );
 
         plugin.getLogger().info(
                 "Loaded clue pool for hunt '" +
@@ -205,11 +303,13 @@ public class HuntLoader {
                         " legendary."
         );
 
-        // -------------------------
-        // Register hunt
-        // -------------------------
+        // =====================================================
+        // REGISTER
+        // =====================================================
 
-        huntManager.registerHunt(hunt);
+        huntManager.registerHunt(
+                hunt
+        );
 
         plugin.getLogger().info(
                 "Loaded hunt: " +
@@ -219,6 +319,10 @@ public class HuntLoader {
                         ")"
         );
     }
+
+    // =========================================================
+    // STAGE SHIFT CONFIGURATION
+    // =========================================================
 
     private boolean loadStageShift(
             YamlConfiguration config,
@@ -237,7 +341,9 @@ public class HuntLoader {
         try {
 
             mode =
-                    StageShiftMode.fromString(modeValue);
+                    StageShiftMode.fromString(
+                            modeValue
+                    );
 
         } catch (IllegalArgumentException exception) {
 
@@ -253,11 +359,13 @@ public class HuntLoader {
             return false;
         }
 
-        hunt.setStageShiftMode(mode);
+        hunt.setStageShiftMode(
+                mode
+        );
 
-        // -------------------------
-        // TIMER mode
-        // -------------------------
+        // =====================================================
+        // TIMER MODE
+        // =====================================================
 
         if (mode == StageShiftMode.TIMER) {
 
@@ -266,7 +374,8 @@ public class HuntLoader {
                             "stage-shift-timer"
                     );
 
-            if (timer == null || timer.isBlank()) {
+            if (timer == null ||
+                    timer.isBlank()) {
 
                 plugin.getLogger().warning(
                         "Hunt '" +
@@ -281,7 +390,9 @@ public class HuntLoader {
             try {
 
                 hunt.setStageShiftTimerMillis(
-                        TimeParser.parseMillis(timer)
+                        TimeParser.parseMillis(
+                                timer
+                        )
                 );
 
             } catch (IllegalArgumentException exception) {
@@ -298,9 +409,9 @@ public class HuntLoader {
             }
         }
 
-        // -------------------------
-        // CLUES mode
-        // -------------------------
+        // =====================================================
+        // CLUES MODE
+        // =====================================================
 
         if (mode == StageShiftMode.CLUES) {
 
@@ -336,11 +447,17 @@ public class HuntLoader {
                 return false;
             }
 
-            hunt.setStageShiftClues(clueLimit);
+            hunt.setStageShiftClues(
+                    clueLimit
+            );
         }
 
         return true;
     }
+
+    // =========================================================
+    // LOAD STAGES
+    // =========================================================
 
     private void loadStages(
             YamlConfiguration config,
@@ -349,7 +466,9 @@ public class HuntLoader {
     ) {
 
         ConfigurationSection stagesSection =
-                config.getConfigurationSection("stages");
+                config.getConfigurationSection(
+                        "stages"
+                );
 
         if (stagesSection == null) {
 
@@ -367,18 +486,39 @@ public class HuntLoader {
 
             ConfigurationSection stageSection =
                     stagesSection
-                            .getConfigurationSection(stageId);
+                            .getConfigurationSection(
+                                    stageId
+                            );
 
             if (stageSection == null) {
                 continue;
             }
 
             HuntStage stage =
-                    new HuntStage(stageId);
+                    new HuntStage(
+                            stageId
+                    );
 
-            // -------------------------
-            // Clue timer
-            // -------------------------
+            // =================================================
+            // STAGE DISPLAY NAME
+            // =================================================
+
+            String displayName =
+                    stageSection.getString(
+                            "display-name"
+                    );
+
+            if (displayName != null &&
+                    !displayName.isBlank()) {
+
+                stage.setDisplayName(
+                        displayName
+                );
+            }
+
+            // =================================================
+            // CLUE TIMER
+            // =================================================
 
             String clueTimer =
                     stageSection.getString(
@@ -409,9 +549,9 @@ public class HuntLoader {
                 }
             }
 
-            // -------------------------
-            // Rarity weights
-            // -------------------------
+            // =================================================
+            // RARITY WEIGHTS
+            // =================================================
 
             ConfigurationSection raritySection =
                     stageSection
@@ -443,9 +583,9 @@ public class HuntLoader {
                 );
             }
 
-            // -------------------------
-            // Chat game
-            // -------------------------
+            // =================================================
+            // CHAT GAME
+            // =================================================
 
             ConfigurationSection chatGameSection =
                     stageSection
@@ -454,6 +594,10 @@ public class HuntLoader {
                             );
 
             if (chatGameSection != null) {
+
+                // -------------------------------------------------
+                // INTERVAL
+                // -------------------------------------------------
 
                 String interval =
                         chatGameSection.getString(
@@ -484,34 +628,42 @@ public class HuntLoader {
                     }
                 }
 
+                // -------------------------------------------------
+                // WARN TIME
+                // -------------------------------------------------
+
                 String warnTime =
-                      chatGameSection.getString(
-                "warn-time"
-                );
+                        chatGameSection.getString(
+                                "warn-time"
+                        );
 
                 if (warnTime != null) {
 
-                try {
+                    try {
 
-                     stage.setChatGameWarnTimeMillis(
-                       TimeParser.parseMillis(
-                          warnTime
-                            )
+                        stage.setChatGameWarnTimeMillis(
+                                TimeParser.parseMillis(
+                                        warnTime
+                                )
                         );
 
-        } catch (IllegalArgumentException exception) {
+                    } catch (IllegalArgumentException exception) {
 
-                          plugin.getLogger().warning(
-                            "Invalid chat-game warn-time '" +
-                              warnTime +
-                                 "' in hunt '" +
-                                 file.getName() +
-                                 "', stage '" +
-                                  stageId +
-                                     "'."
-                         );
-               }
-        }
+                        plugin.getLogger().warning(
+                                "Invalid chat-game warn-time '" +
+                                        warnTime +
+                                        "' in hunt '" +
+                                        file.getName() +
+                                        "', stage '" +
+                                        stageId +
+                                        "'."
+                        );
+                    }
+                }
+
+                // -------------------------------------------------
+                // DURATION
+                // -------------------------------------------------
 
                 String duration =
                         chatGameSection.getString(
@@ -542,6 +694,10 @@ public class HuntLoader {
                     }
                 }
 
+                // -------------------------------------------------
+                // GRACE PERIOD
+                // -------------------------------------------------
+
                 String gracePeriod =
                         chatGameSection.getString(
                                 "grace-period"
@@ -571,6 +727,10 @@ public class HuntLoader {
                     }
                 }
 
+                // -------------------------------------------------
+                // SELECTOR
+                // -------------------------------------------------
+
                 String selector =
                         chatGameSection.getString(
                                 "selector"
@@ -585,7 +745,13 @@ public class HuntLoader {
                 }
             }
 
-            hunt.addStage(stage);
+            // =================================================
+            // REGISTER STAGE
+            // =================================================
+
+            hunt.addStage(
+                    stage
+            );
 
             plugin.getLogger().info(
                     "Loaded stage '" +
@@ -595,5 +761,214 @@ public class HuntLoader {
                             "'."
             );
         }
+    }
+
+    // =========================================================
+    // RELOAD ALL HUNTS
+    // =========================================================
+
+    /**
+     * Reloads every hunt configuration.
+     *
+     * Any hunt that was ACTIVE before the reload
+     * will be started again from its first stage.
+     *
+     * Inactive/completed hunts remain inactive after
+     * the reload.
+     */
+    public void reloadAllHunts() {
+
+        /*
+         * Remember which hunts were running.
+         */
+        Set<String> runningHunts =
+                new HashSet<>();
+
+        for (Hunt hunt :
+                huntManager.getHunts()) {
+
+            if (hunt.getState() ==
+                    HuntState.ACTIVE) {
+
+                runningHunts.add(
+                        hunt.getId()
+                );
+            }
+        }
+
+        /*
+         * Stop and remove all existing hunts.
+         */
+        huntManager.clear();
+
+        /*
+         * Load every YAML file again.
+         */
+        loadHunts();
+
+        /*
+         * Restart hunts that were active.
+         */
+        for (String huntId :
+                runningHunts) {
+
+            Hunt hunt =
+                    huntManager.getHunt(
+                            huntId
+                    );
+
+            if (hunt == null) {
+
+                plugin.getLogger().warning(
+                        "Could not restart hunt '" +
+                                huntId +
+                                "' after reload because " +
+                                "its configuration was not found."
+                );
+
+                continue;
+            }
+
+            HuntController controller =
+                    huntManager.getController(
+                            huntId
+                    );
+
+            if (controller != null) {
+
+                controller.start();
+            }
+        }
+
+        plugin.getLogger().info(
+                "All hunts have been reloaded."
+        );
+    }
+
+    // =========================================================
+    // RELOAD ONE HUNT
+    // =========================================================
+
+    /**
+     * Reloads one specific hunt.
+     *
+     * Other hunts are completely untouched.
+     *
+     * If this hunt was active before the reload,
+     * it will start again from its first stage.
+     *
+     * @param huntId Hunt ID
+     * @return true if the hunt was successfully reloaded
+     */
+    public boolean reloadHunt(
+            String huntId
+    ) {
+
+        if (huntId == null ||
+                huntId.isBlank()) {
+
+            return false;
+        }
+
+        huntId =
+                huntId.toLowerCase();
+
+        /*
+         * Find the hunt YAML file.
+         */
+        File file =
+                new File(
+                        plugin.getDataFolder(),
+                        "items/" +
+                                huntId +
+                                ".yml"
+                );
+
+        /*
+         * Configuration file does not exist.
+         */
+        if (!file.exists() ||
+                !file.isFile()) {
+
+            return false;
+        }
+
+        /*
+         * Remember whether the old hunt
+         * was running.
+         */
+        Hunt oldHunt =
+                huntManager.getHunt(
+                        huntId
+                );
+
+        boolean wasRunning =
+                oldHunt != null &&
+                        oldHunt.getState() ==
+                                HuntState.ACTIVE;
+
+        /*
+         * Remove the old hunt.
+         *
+         * This stops its controller and
+         * schedulers.
+         */
+        if (oldHunt != null) {
+
+            huntManager.removeHunt(
+                    huntId
+            );
+        }
+
+        /*
+         * Load the updated YAML.
+         */
+        loadHunt(
+                file
+        );
+
+        /*
+         * Verify that it loaded successfully.
+         */
+        Hunt newHunt =
+                huntManager.getHunt(
+                        huntId
+                );
+
+        if (newHunt == null) {
+
+            plugin.getLogger().warning(
+                    "Failed to reload hunt '" +
+                            huntId +
+                            "'."
+            );
+
+            return false;
+        }
+
+        /*
+         * Restart only if it was running
+         * before the reload.
+         */
+        if (wasRunning) {
+
+            HuntController controller =
+                    huntManager.getController(
+                            huntId
+                    );
+
+            if (controller != null) {
+
+                controller.start();
+            }
+        }
+
+        plugin.getLogger().info(
+                "Reloaded hunt '" +
+                        huntId +
+                        "'."
+        );
+
+        return true;
     }
 }

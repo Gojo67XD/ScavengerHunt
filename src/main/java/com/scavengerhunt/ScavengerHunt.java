@@ -8,6 +8,7 @@ import com.scavengerhunt.listener.TreasureListener;
 import org.bukkit.plugin.java.JavaPlugin;
 import com.scavengerhunt.chatgame.CompassTracker;
 import com.scavengerhunt.listener.CompassProtectionListener;
+import com.scavengerhunt.command.HuntTabCompleter;
 
 public class ScavengerHunt extends JavaPlugin {
 
@@ -97,13 +98,23 @@ public class ScavengerHunt extends JavaPlugin {
 
         if (getCommand("hunt") != null) {
 
-            getCommand("hunt").setExecutor(
-                    new HuntCommand(
-                            this,
-                            huntManager
-                    )
+    HuntCommand huntCommand =
+            new HuntCommand(
+                    this,
+                    huntManager,
+                    huntLoader
             );
-        }
+
+    getCommand("hunt").setExecutor(
+            huntCommand
+    );
+
+    getCommand("hunt").setTabCompleter(
+            new HuntTabCompleter(
+                    huntManager
+            )
+    );
+}
 
         getLogger().info(
                 "ScavengerHunt has been enabled."
