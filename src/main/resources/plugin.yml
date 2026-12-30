@@ -2,8 +2,8 @@ name: ScavengerHunt
 version: 1.0.0
 main: com.scavengerhunt.ScavengerHunt
 api-version: '26.1'
-description: A Scavenger Hunt plugin for Canvas.
-
+author: Kz1eu
+description: Scavenger Hunt game plugin for canvas
 canvas-supported: true
 
 commands:
