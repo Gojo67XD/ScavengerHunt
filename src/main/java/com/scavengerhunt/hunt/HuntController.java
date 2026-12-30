@@ -6,8 +6,10 @@ import com.scavengerhunt.chatgame.ChatGameScheduler;
 import com.scavengerhunt.clue.ClueSelector;
 import com.scavengerhunt.message.MessageFormatter;
 import com.scavengerhunt.scheduler.ClueScheduler;
+
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 public class HuntController {
 
@@ -31,7 +33,7 @@ public class HuntController {
      *
      * stage-shift: timer
      */
-    private BukkitTask stageShiftTask;
+    private ScheduledTask stageShiftTask;
 
     public HuntController(
             JavaPlugin plugin,
@@ -337,13 +339,15 @@ public class HuntController {
 
             /*
              * Schedule the stage change.
+             *
+             * Canvas/Folia-compatible global scheduler.
              */
             stageShiftTask =
                     plugin.getServer()
-                            .getScheduler()
-                            .runTaskLater(
+                            .getGlobalRegionScheduler()
+                            .runDelayed(
                                     plugin,
-                                    () -> {
+                                    scheduledTask -> {
 
                                         /*
                                          * The scheduled task has now

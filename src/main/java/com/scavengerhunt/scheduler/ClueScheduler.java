@@ -6,8 +6,8 @@ import com.scavengerhunt.hunt.Hunt;
 import com.scavengerhunt.hunt.HuntStage;
 import com.scavengerhunt.hunt.HuntState;
 import com.scavengerhunt.message.MessageFormatter;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 public class ClueScheduler {
 
@@ -25,7 +25,10 @@ public class ClueScheduler {
      */
     private final Runnable clueSentCallback;
 
-    private BukkitTask task;
+    /*
+     * Canvas/Folia-compatible scheduled task.
+     */
+    private ScheduledTask task;
 
     public ClueScheduler(
             JavaPlugin plugin,
@@ -78,12 +81,34 @@ public class ClueScheduler {
         long delayTicks =
                 millisToTicks(delayMillis);
 
+        /*
+         * Canvas/Folia does not support the old
+         * BukkitScheduler timer.
+         *
+         * Use the Global Region Scheduler because
+         * clue broadcasts are server-wide operations.
+         */
         task =
                 plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
+                        .getGlobalRegionScheduler()
+                        .runAtFixedRate(
                                 plugin,
-                                () -> sendClue(hunt),
+                                scheduledTask -> {
+
+                                    /*
+                                     * Cancel automatically if the
+                                     * hunt is no longer active.
+                                     */
+                                    if (hunt.getState() !=
+                                            HuntState.ACTIVE) {
+
+                                        scheduledTask.cancel();
+                                        task = null;
+                                        return;
+                                    }
+
+                                    sendClue(hunt);
+                                },
                                 delayTicks,
                                 delayTicks
                         );

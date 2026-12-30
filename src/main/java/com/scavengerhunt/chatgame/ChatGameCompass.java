@@ -2,6 +2,7 @@ package com.scavengerhunt.chatgame;
 
 import com.scavengerhunt.hunt.Hunt;
 import com.scavengerhunt.hunt.TreasureLocation;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -14,7 +15,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,16 +30,17 @@ public class ChatGameCompass {
      * Tracks the expiration task for every player
      * currently holding a hunt compass.
      */
-    private final Map<UUID, BukkitTask> expirationTasks;
+    private final Map<UUID, ScheduledTask> expirationTasks;
 
     /*
      * Tracks the compass update task for every player.
      */
-    private final Map<UUID, BukkitTask> updateTasks;
+    private final Map<UUID, ScheduledTask> updateTasks;
 
     public ChatGameCompass(
             JavaPlugin plugin
     ) {
+
         this.plugin = plugin;
 
         this.compassKey =
@@ -142,20 +143,21 @@ public class ChatGameCompass {
         );
 
         /*
-         * Update the compass periodically.
+         * Canvas/Folia-safe player scheduler.
          *
-         * This is useful if the player moves between
-         * worlds or the target changes later.
+         * The task is attached to the player entity,
+         * rather than using Bukkit's global scheduler.
+         *
+         * Updates every 10 ticks (0.5 seconds).
          */
-        BukkitTask updateTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
+        ScheduledTask updateTask =
+                player.getScheduler()
+                        .runAtFixedRate(
                                 plugin,
-                                () -> {
+
+                                scheduledTask -> {
 
                                     if (!player.isOnline()) {
-                                        removeCompass(player);
                                         return;
                                     }
 
@@ -163,16 +165,26 @@ public class ChatGameCompass {
                                             player,
                                             hunt
                                     );
-
                                 },
+
+                                /*
+                                 * Called if the entity scheduler
+                                 * can no longer run the task.
+                                 */
+                                () -> {
+                                },
+
                                 1L,
                                 10L
                         );
 
-        updateTasks.put(
-                player.getUniqueId(),
-                updateTask
-        );
+        if (updateTask != null) {
+
+            updateTasks.put(
+                    player.getUniqueId(),
+                    updateTask
+            );
+        }
 
         /*
          * Grace period <= 0 means the compass is
@@ -190,19 +202,34 @@ public class ChatGameCompass {
                         (gracePeriodMillis + 49) / 50
                 );
 
-        BukkitTask expirationTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskLater(
+        /*
+         * Canvas/Folia-safe delayed player task.
+         */
+        ScheduledTask expirationTask =
+                player.getScheduler()
+                        .runDelayed(
                                 plugin,
-                                () -> removeCompass(player),
+
+                                scheduledTask ->
+                                        removeCompass(player),
+
+                                /*
+                                 * Called if the player entity
+                                 * is retired before the task runs.
+                                 */
+                                () -> {
+                                },
+
                                 graceTicks
                         );
 
-        expirationTasks.put(
-                player.getUniqueId(),
-                expirationTask
-        );
+        if (expirationTask != null) {
+
+            expirationTasks.put(
+                    player.getUniqueId(),
+                    expirationTask
+            );
+        }
     }
 
     /**
@@ -272,14 +299,14 @@ public class ChatGameCompass {
         UUID uuid =
                 player.getUniqueId();
 
-        BukkitTask expirationTask =
+        ScheduledTask expirationTask =
                 expirationTasks.remove(uuid);
 
         if (expirationTask != null) {
             expirationTask.cancel();
         }
 
-        BukkitTask updateTask =
+        ScheduledTask updateTask =
                 updateTasks.remove(uuid);
 
         if (updateTask != null) {
@@ -346,13 +373,13 @@ public class ChatGameCompass {
      */
     public void shutdown() {
 
-        for (BukkitTask task :
+        for (ScheduledTask task :
                 expirationTasks.values()) {
 
             task.cancel();
         }
 
-        for (BukkitTask task :
+        for (ScheduledTask task :
                 updateTasks.values()) {
 
             task.cancel();
@@ -362,3 +389,4 @@ public class ChatGameCompass {
         updateTasks.clear();
     }
 }
+

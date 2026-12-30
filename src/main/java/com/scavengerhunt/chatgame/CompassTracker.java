@@ -7,6 +7,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,7 +21,6 @@ import org.bukkit.inventory.meta.CompassMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -27,13 +28,17 @@ import java.util.UUID;
 
 public final class CompassTracker {
 
-    private static final Map<UUID, BukkitTask> activeTrackers =
+    private static final Map<UUID, ScheduledTask> activeTrackers =
             new HashMap<>();
 
     private static NamespacedKey compassKey;
 
     private CompassTracker() {
     }
+
+    // =========================================================
+    // INITIALIZATION
+    // =========================================================
 
     /**
      * Initializes the persistent-data key.
@@ -52,6 +57,10 @@ public final class CompassTracker {
                         "hunt_tracking_compass"
                 );
     }
+
+    // =========================================================
+    // GIVE COMPASS
+    // =========================================================
 
     /**
      * Gives the player a hunt-specific
@@ -92,10 +101,21 @@ public final class CompassTracker {
             return;
         }
 
-        meta.setDisplayName(
-                "§d§lHunt Compass"
+        meta.displayName(
+                Component.text(
+                        "Hunt Compass"
+                )
+                        .color(
+                                NamedTextColor.LIGHT_PURPLE
+                        )
+                        .decorate(
+                                TextDecoration.BOLD
+                        )
         );
 
+        /*
+         * Mark this as one of our hunt compasses.
+         */
         meta.getPersistentDataContainer()
                 .set(
                         compassKey,
@@ -105,7 +125,7 @@ public final class CompassTracker {
 
         /*
          * Store the treasure location directly
-         * inside this compass.
+         * inside the compass.
          */
         meta.setLodestone(target);
 
@@ -118,26 +138,38 @@ public final class CompassTracker {
         compass.setItemMeta(meta);
 
         PlayerInventory inventory =
-        player.getInventory();
+                player.getInventory();
 
+        /*
+         * Make sure there is somewhere to put
+         * the compass.
+         */
         if (inventory.firstEmpty() == -1) {
 
-          player.sendMessage(
-                 Component.text(
-                       "Your inventory is full. "
-                            + "The Hunt Compass could not be given."
-                )
-                    .color(NamedTextColor.RED)
-        );
+            player.sendMessage(
+                    Component.text(
+                            "Your inventory is full. "
+                                    + "The Hunt Compass could not be given."
+                    )
+                            .color(
+                                    NamedTextColor.RED
+                            )
+            );
 
-         return;
-   }
+            return;
+        }
 
-inventory.addItem(compass);
+        inventory.addItem(compass);
     }
+
+    // =========================================================
+    // START TRACKING
+    // =========================================================
 
     /**
      * Starts the grace-period timer.
+     *
+     * Uses Canvas/Folia's global region scheduler.
      */
     public static void startTracking(
             JavaPlugin plugin,
@@ -156,36 +188,53 @@ inventory.addItem(compass);
 
         ensureInitialized(plugin);
 
+        /*
+         * Prevent multiple timers for the same player.
+         */
         stopTracking(player);
 
+        /*
+         * If there is no grace period, remove the
+         * compass immediately.
+         */
         if (durationMillis <= 0) {
 
             removeCompass(player);
 
-            sendGraceEndedMessage(player);
+            if (player.isOnline()) {
+                sendGraceEndedMessage(player);
+            }
 
             return;
         }
 
-        BukkitTask removalTask =
-                Bukkit.getScheduler()
-                        .runTaskLater(
+        /*
+         * Schedule the compass removal using the
+         * global region scheduler.
+         */
+        ScheduledTask removalTask =
+                plugin.getServer()
+                        .getGlobalRegionScheduler()
+                        .runDelayed(
                                 plugin,
-                                () -> {
+                                scheduledTask -> {
 
                                     /*
-                                     * Stop the grace timer first.
+                                     * The scheduled task has executed.
+                                     * Remove its reference first.
                                      */
-                                    stopTracking(player);
+                                    activeTrackers.remove(
+                                            player.getUniqueId()
+                                    );
 
                                     /*
-                                     * Remove every compass belonging
-                                     * to the scavenger hunt.
+                                     * Remove every hunt compass.
                                      */
                                     removeCompass(player);
 
                                     /*
-                                     * Tell the player.
+                                     * Notify the player if they
+                                     * are still online.
                                      */
                                     if (player.isOnline()) {
 
@@ -200,11 +249,18 @@ inventory.addItem(compass);
                                 )
                         );
 
-        activeTrackers.put(
-                player.getUniqueId(),
-                removalTask
-        );
+        if (removalTask != null) {
+
+            activeTrackers.put(
+                    player.getUniqueId(),
+                    removalTask
+            );
+        }
     }
+
+    // =========================================================
+    // STOP TRACKING
+    // =========================================================
 
     /**
      * Stops the active grace-period timer.
@@ -217,7 +273,7 @@ inventory.addItem(compass);
             return;
         }
 
-        BukkitTask task =
+        ScheduledTask task =
                 activeTrackers.remove(
                         player.getUniqueId()
                 );
@@ -227,12 +283,18 @@ inventory.addItem(compass);
         }
     }
 
+    // =========================================================
+    // REMOVE COMPASS
+    // =========================================================
+
     /**
      * Removes every hunt compass from the
      * player's inventory.
      *
-     * This checks both normal inventory and
-     * off-hand.
+     * Checks:
+     * - Main inventory
+     * - Hotbar
+     * - Off-hand
      */
     public static void removeCompass(
             Player player
@@ -278,6 +340,10 @@ inventory.addItem(compass);
         }
     }
 
+    // =========================================================
+    // CHECK COMPASS
+    // =========================================================
+
     /**
      * Checks whether an item is one of
      * our hunt compasses.
@@ -311,6 +377,10 @@ inventory.addItem(compass);
                 value == (byte) 1;
     }
 
+    // =========================================================
+    // GRACE PERIOD MESSAGE
+    // =========================================================
+
     /**
      * Sends the grace-period ending message.
      */
@@ -322,8 +392,12 @@ inventory.addItem(compass);
                 Component.text(
                         "Your Grace Period Has Ended"
                 )
-                        .color(NamedTextColor.RED)
-                        .decorate(TextDecoration.BOLD)
+                        .color(
+                                NamedTextColor.RED
+                        )
+                        .decorate(
+                                TextDecoration.BOLD
+                        )
         );
 
         player.playSound(
@@ -334,8 +408,12 @@ inventory.addItem(compass);
         );
     }
 
+    // =========================================================
+    // TREASURE LOCATION
+    // =========================================================
+
     /**
-     * Gets the treasure location.
+     * Gets the treasure location from the hunt.
      */
     private static Location getTreasureLocation(
             Hunt hunt
@@ -365,6 +443,10 @@ inventory.addItem(compass);
         );
     }
 
+    // =========================================================
+    // INITIALIZATION CHECK
+    // =========================================================
+
     private static void ensureInitialized(
             JavaPlugin plugin
     ) {
@@ -374,6 +456,16 @@ inventory.addItem(compass);
         }
     }
 
+    // =========================================================
+    // TIME CONVERSION
+    // =========================================================
+
+    /**
+     * Converts milliseconds to Minecraft ticks.
+     *
+     * Rounds upward so a configured duration
+     * is never shortened.
+     */
     private static long millisToTicks(
             long millis
     ) {

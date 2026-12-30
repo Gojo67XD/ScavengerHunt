@@ -2,12 +2,12 @@ package com.scavengerhunt.chatgame;
 
 import com.scavengerhunt.hunt.Hunt;
 import com.scavengerhunt.hunt.HuntStage;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,7 +19,10 @@ public class ChatGameScheduler {
     private final JavaPlugin plugin;
     private final ChatGameManager chatGameManager;
 
-    private BukkitTask task;
+    /*
+     * Canvas/Folia-compatible global scheduler task.
+     */
+    private ScheduledTask task;
 
     private Hunt hunt;
 
@@ -84,6 +87,8 @@ public class ChatGameScheduler {
 
     /**
      * Schedules the next warning.
+     *
+     * Uses Canvas/Folia's global region scheduler.
      */
     private void scheduleNextWarning(
             long delayMillis
@@ -96,10 +101,10 @@ public class ChatGameScheduler {
 
         task =
                 plugin.getServer()
-                        .getScheduler()
-                        .runTaskLater(
+                        .getGlobalRegionScheduler()
+                        .runDelayed(
                                 plugin,
-                                this::beginWarning,
+                                scheduledTask -> beginWarning(),
                                 delayTicks
                         );
     }
@@ -108,6 +113,11 @@ public class ChatGameScheduler {
      * Begins the warning phase.
      */
     private void beginWarning() {
+
+        /*
+         * The task has now executed.
+         */
+        task = null;
 
         if (!isHuntActive()) {
             return;
@@ -178,16 +188,16 @@ public class ChatGameScheduler {
         /*
          * Warning sound.
          */
-        for (org.bukkit.entity.Player player :
-        plugin.getServer().getOnlinePlayers()) {
+        for (Player player :
+                plugin.getServer().getOnlinePlayers()) {
 
-    player.playSound(
-            player.getLocation(),
-            org.bukkit.Sound.BLOCK_BEACON_ACTIVATE,
-            1.0f,
-            1.0f
-    );
-}
+            player.playSound(
+                    player.getLocation(),
+                    Sound.BLOCK_BEACON_ACTIVATE,
+                    1.0f,
+                    1.0f
+            );
+        }
 
         long warnTime =
                 stage.getChatGameWarnTimeMillis();
@@ -199,10 +209,10 @@ public class ChatGameScheduler {
 
         task =
                 plugin.getServer()
-                        .getScheduler()
-                        .runTaskLater(
+                        .getGlobalRegionScheduler()
+                        .runDelayed(
                                 plugin,
-                                this::beginChallenge,
+                                scheduledTask -> beginChallenge(),
                                 millisToTicks(warnTime)
                         );
     }
@@ -211,6 +221,11 @@ public class ChatGameScheduler {
      * Begins the actual ChatGame.
      */
     private void beginChallenge() {
+
+        /*
+         * The warning task has now executed.
+         */
+        task = null;
 
         if (!isHuntActive() ||
                 activeChallenge == null) {
@@ -271,10 +286,10 @@ public class ChatGameScheduler {
 
         task =
                 plugin.getServer()
-                        .getScheduler()
-                        .runTaskLater(
+                        .getGlobalRegionScheduler()
+                        .runDelayed(
                                 plugin,
-                                this::finishChallengeWithoutWinner,
+                                scheduledTask -> finishChallengeWithoutWinner(),
                                 millisToTicks(duration)
                         );
     }
@@ -551,6 +566,11 @@ public class ChatGameScheduler {
      */
     private void finishChallengeWithoutWinner() {
 
+        /*
+         * The duration task has now executed.
+         */
+        task = null;
+
         if (activeChallenge != null) {
             activeChallenge.cancel();
         }
@@ -780,3 +800,4 @@ public class ChatGameScheduler {
                 value.substring(1);
     }
 }
+

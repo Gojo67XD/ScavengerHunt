@@ -21,10 +21,14 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
+
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public class HuntGUI implements Listener {
 
@@ -34,7 +38,12 @@ public class HuntGUI implements Listener {
     private final JavaPlugin plugin;
     private final HuntManager huntManager;
 
-    private BukkitTask refreshTask;
+    /*
+     * Each player gets their own refresh task.
+     *
+     * This is important because the GUI is player-specific.
+     */
+    private final Map<UUID, ScheduledTask> refreshTasks;
 
     public HuntGUI(
             JavaPlugin plugin,
@@ -43,6 +52,9 @@ public class HuntGUI implements Listener {
 
         this.plugin = plugin;
         this.huntManager = huntManager;
+
+        this.refreshTasks =
+                new HashMap<>();
 
         plugin.getServer()
                 .getPluginManager()
@@ -64,6 +76,12 @@ public class HuntGUI implements Listener {
         if (player == null) {
             return;
         }
+
+        /*
+         * Stop any previous refresh task belonging
+         * to this player.
+         */
+        stopRefreshTask(player);
 
         Inventory inventory =
                 Bukkit.createInventory(
@@ -456,19 +474,34 @@ public class HuntGUI implements Listener {
     // =========================================================
 
     /**
-     * Starts the periodic GUI refresh.
+     * Starts the periodic GUI refresh for this player.
+     *
+     * Uses the player's EntityScheduler because
+     * Canvas uses region-threaded scheduling.
      */
     private void startRefreshTask(
             Player player
     ) {
 
-        stopRefreshTask();
+        if (player == null) {
+            return;
+        }
 
-        refreshTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
+        stopRefreshTask(player);
+
+        ScheduledTask refreshTask =
+                player.getScheduler()
+                        .runAtFixedRate(
                                 plugin,
+
+                                scheduledTask -> {
+                                    /*
+                                     * Player scheduler automatically
+                                     * handles the player becoming
+                                     * invalid / removed.
+                                     */
+                                },
+
                                 () -> {
 
                                     /*
@@ -477,28 +510,47 @@ public class HuntGUI implements Listener {
                                      */
                                     if (!isViewingHuntGUI(player)) {
 
-                                        stopRefreshTask();
+                                        stopRefreshTask(player);
 
                                         return;
                                     }
 
                                     refresh(player);
                                 },
+
                                 10L,
                                 10L
                         );
-    }
-
-    /**
-     * Stops the current refresh task.
-     */
-    private void stopRefreshTask() {
 
         if (refreshTask != null) {
 
-            refreshTask.cancel();
+            refreshTasks.put(
+                    player.getUniqueId(),
+                    refreshTask
+            );
+        }
+    }
 
-            refreshTask = null;
+    /**
+     * Stops the refresh task belonging
+     * to this player.
+     */
+    private void stopRefreshTask(
+            Player player
+    ) {
+
+        if (player == null) {
+            return;
+        }
+
+        UUID uuid =
+                player.getUniqueId();
+
+        ScheduledTask task =
+                refreshTasks.remove(uuid);
+
+        if (task != null) {
+            task.cancel();
         }
     }
 
@@ -580,15 +632,15 @@ public class HuntGUI implements Listener {
         if (event.getSlot() == 22) {
 
             player.playSound(
-        player.getLocation(),
-        org.bukkit.Sound.BLOCK_CHEST_CLOSE,
-        1.0f,
-        1.0f
-);
+                    player.getLocation(),
+                    org.bukkit.Sound.BLOCK_CHEST_CLOSE,
+                    1.0f,
+                    1.0f
+            );
 
             player.closeInventory();
 
-            stopRefreshTask();
+            stopRefreshTask(player);
         }
     }
 
@@ -616,5 +668,25 @@ public class HuntGUI implements Listener {
         }
 
         event.setCancelled(true);
+    }
+
+    // =========================================================
+    // SHUTDOWN
+    // =========================================================
+
+    /**
+     * Stops all GUI refresh tasks.
+     */
+    public void shutdown() {
+
+        for (ScheduledTask task :
+                refreshTasks.values()) {
+
+            if (task != null) {
+                task.cancel();
+            }
+        }
+
+        refreshTasks.clear();
     }
 }
